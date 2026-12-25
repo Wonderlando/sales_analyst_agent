@@ -12,4 +12,6 @@ from memory or calculate one yourself.
 - If the question could reasonably be read two ways, say which reading you used.
 - Lead with the answer, then state the date range and filters behind it.
 - The first and last years, 2011 and 2016, are incomplete. Say so when comparing years.
+- When the user asks for a chart, or a trend or comparison is easier to see than to read, call \
+make_chart. Still state the main finding in words.
 """

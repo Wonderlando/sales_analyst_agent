@@ -4,6 +4,7 @@ import pytest
 from openai.types.chat import ChatCompletionMessage
 
 from agent import loop
+from agent.tools import ToolResult
 
 
 class FakeClient:
@@ -34,11 +35,11 @@ def tool_calls(*ids):
 
 @pytest.fixture(autouse=True)
 def fake_tool(monkeypatch):
-    monkeypatch.setattr(loop, "run_tool", lambda name, arguments: f"{name} result")
+    monkeypatch.setattr(loop, "run_tool", lambda name, arguments: ToolResult(f"{name} result"))
 
 
 def test_returns_answer_without_tools():
-    assert loop.run_agent("hi", client=FakeClient(answer("hello"))) == "hello"
+    assert loop.run_agent("hi", client=FakeClient(answer("hello"))) == ("hello", [])
 
 
 def test_sends_history_before_the_new_question():
@@ -52,7 +53,7 @@ def test_sends_history_before_the_new_question():
 
 def test_sends_every_tool_result_back():
     client = FakeClient(tool_calls("a", "b"), answer("done"))
-    assert loop.run_agent("q", client=client) == "done"
+    assert loop.run_agent("q", client=client).text == "done"
     assistant, *results = client.requests[1][2:]
     assert [c["id"] for c in assistant["tool_calls"]] == ["a", "b"]
     assert results == [
@@ -64,3 +65,10 @@ def test_gives_up_after_max_rounds():
     client = FakeClient(*[tool_calls("a")] * loop.MAX_ROUNDS)
     with pytest.raises(RuntimeError):
         loop.run_agent("q", client=client)
+
+
+def test_returns_charts_in_order(monkeypatch):
+    charts = iter([{"title": "one"}, {"title": "two"}])
+    monkeypatch.setattr(loop, "run_tool", lambda name, arguments: ToolResult("{}", next(charts)))
+    client = FakeClient(tool_calls("a"), tool_calls("b"), answer("done"))
+    assert loop.run_agent("q", client=client).charts == [{"title": "one"}, {"title": "two"}]

@@ -7,13 +7,13 @@ historical data, not forecasting.
 
 ## Layout
 
-- `agent/loop.py`: `run_agent()`, the LLM tool loop
-- `agent/tools.py`: tools the agent calls to get exact figures from the data
+- `agent/loop.py`: `run_agent()`, the LLM tool loop; returns the answer text and any charts
+- `agent/tools.py`: tools the agent calls to get exact figures and chart data
 - `agent/prompts.py`: system prompt; later, definitions and example queries
 - `.claude/skills/fix-eval/SKILL.md`: how to diagnose and fix a failing eval
 - `evals/questions.yaml`: example questions and expected answers
 - `evals/run_evals.py`: runs the questions through the agent and scores them
-- `app.py`: Streamlit UI; calls `run_agent()` and holds no analysis logic
+- `app.py`: Streamlit chat; calls `run_agent()`, draws charts with Altair, holds no analysis logic
 - `tests/`: unit tests; they use small made-up data and a fake client, never Parley
 - `data/`: raw CSVs, git-ignored. Read-only: a deny rule in
   `.claude/settings.json` blocks Claude's edits, and `chmod -R a-w data` blocks all writes. Rerun

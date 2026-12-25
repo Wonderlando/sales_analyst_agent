@@ -4,6 +4,7 @@ import json
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -17,6 +18,15 @@ METRICS = ["units", "revenue"]
 STATS = ["mean", "median", "std", "min", "max"]
 PERIODS = {"day": "D", "week": "W-FRI", "month": "M"}  # Walmart weeks run Saturday to Friday
 DAYS_PER_CHUNK = 90
+CHART_X = {"line": ["month", "year"], "bar": [*ID_COLUMNS, "year"]}
+CHART_LABELS = {
+    "item_id": "item",
+    "dept_id": "department",
+    "cat_id": "category",
+    "store_id": "store",
+    "state_id": "state",
+}
+MAX_SERIES = 8  # more colors than this cannot be told apart
 
 
 @dataclass(frozen=True)
@@ -60,11 +70,15 @@ def load_data(data_dir: Path) -> SalesData:
     )
 
 
-def _select_rows(ids: pd.DataFrame, filters: dict[str, str | None]) -> np.ndarray:
+def _filters(*values: str | None) -> dict[str, str]:
+    """Pair values, given in ID_COLUMNS order, with their column and drop the unused ones."""
+    pairs = zip(ID_COLUMNS, values, strict=True)
+    return {column: value for column, value in pairs if value is not None}
+
+
+def _select_rows(ids: pd.DataFrame, filters: dict[str, str]) -> np.ndarray:
     mask = np.ones(len(ids), dtype=bool)
     for column, value in filters.items():
-        if value is None:
-            continue
         valid = ids[column].cat.categories
         if value not in valid:
             raise ValueError(f"Unknown {column} {value!r}. Examples: {', '.join(valid[:10])}")
@@ -93,32 +107,11 @@ def _check_options(group_by: list[str], allowed: list[str], limit: int) -> None:
         raise ValueError(f"limit must be between 1 and {MAX_ROWS}.")
 
 
-def get_sales(
-    group_by: list[str] | None = None,
-    item_id: str | None = None,
-    dept_id: str | None = None,
-    cat_id: str | None = None,
-    store_id: str | None = None,
-    state_id: str | None = None,
-    start_date: str | None = None,
-    end_date: str | None = None,
-    sort_by: str = "revenue",
-    limit: int = 20,
-) -> dict:
-    """Return units and revenue for the selected sales, in total and per group."""
-    group_by = group_by or []
-    _check_options(group_by, GROUP_COLUMNS, limit)
-    if sort_by not in METRICS:
-        raise ValueError(f"sort_by must be one of {METRICS}.")
-
+def _total_sales(
+    group_by: list[str], filters: dict[str, str], start_date: str | None, end_date: str | None
+) -> tuple[dict, pd.DataFrame]:
+    """Return a summary of the selected sales, and their units and revenue per group."""
     data = load_data(DATA_DIR)
-    filters = {
-        "item_id": item_id,
-        "dept_id": dept_id,
-        "cat_id": cat_id,
-        "store_id": store_id,
-        "state_id": state_id,
-    }
     rows = _select_rows(data.ids, filters)
     days = _select_days(data.dates, start_date, end_date)
 
@@ -140,17 +133,42 @@ def get_sales(
         )
     sales = pd.concat(parts, ignore_index=True)
 
-    result = {
+    summary = {
         "start_date": str(data.dates[days[0]].date()),
         "end_date": str(data.dates[days[-1]].date()),
-        "filters": {k: v for k, v in filters.items() if v is not None},
+        "filters": filters,
         "total_units": int(sales["units"].sum()),
         "total_revenue": round(float(sales["revenue"].sum()), 2),
     }
+    if not group_by:
+        return summary, pd.DataFrame()
+    groups = sales.groupby(group_by, observed=True)[["units", "revenue"]].sum().reset_index()
+    groups["revenue"] = groups["revenue"].round(2)
+    return summary, groups
+
+
+def get_sales(
+    group_by: list[str] | None = None,
+    item_id: str | None = None,
+    dept_id: str | None = None,
+    cat_id: str | None = None,
+    store_id: str | None = None,
+    state_id: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    sort_by: str = "revenue",
+    limit: int = 20,
+) -> dict:
+    """Return units and revenue for the selected sales, in total and per group."""
+    group_by = group_by or []
+    _check_options(group_by, GROUP_COLUMNS, limit)
+    if sort_by not in METRICS:
+        raise ValueError(f"sort_by must be one of {METRICS}.")
+
+    filters = _filters(item_id, dept_id, cat_id, store_id, state_id)
+    result, groups = _total_sales(group_by, filters, start_date, end_date)
     if group_by:
-        groups = sales.groupby(group_by, observed=True)[["units", "revenue"]].sum().reset_index()
         groups = groups.sort_values(sort_by, ascending=False, kind="stable")
-        groups["revenue"] = groups["revenue"].round(2)
         result["group_count"] = len(groups)
         result["groups"] = groups.head(limit).to_dict("records")
     return result
@@ -210,13 +228,7 @@ def get_sales_stats(
         raise ValueError(f"sort_by must be one of {STATS}.")
 
     data = load_data(DATA_DIR)
-    filters = {
-        "item_id": item_id,
-        "dept_id": dept_id,
-        "cat_id": cat_id,
-        "store_id": store_id,
-        "state_id": state_id,
-    }
+    filters = _filters(item_id, dept_id, cat_id, store_id, state_id)
     rows = _select_rows(data.ids, filters)
     days = _select_days(data.dates, start_date, end_date)
 
@@ -247,7 +259,7 @@ def get_sales_stats(
         "period": period,
         "start_date": str(data.dates[days[0]].date()),
         "end_date": str(data.dates[days[-1]].date()),
-        "filters": {k: v for k, v in filters.items() if v is not None},
+        "filters": filters,
         "period_count": len(labels),
         "excluded_incomplete_periods": list(names[~complete]),
         "overall": _describe(totals.sum(axis=0, keepdims=True), labels).to_dict("records")[0],
@@ -259,6 +271,91 @@ def get_sales_stats(
         result["group_count"] = len(groups)
         result["groups"] = groups.head(limit).to_dict("records")
     return result
+
+
+def _chart_dates(x: str, start: str | None, end: str | None) -> tuple[str, str, str | None]:
+    """Return the dates to chart and a note about incomplete periods.
+
+    Incomplete months are left out, since they look like a sudden drop. Incomplete years are
+    kept, because there are only six, but noted.
+    """
+    dates = load_data(DATA_DIR).dates
+    days = _select_days(dates, start, end)
+    first, last = dates[days[0]], dates[days[-1]]
+    note = None
+    if x == "month":
+        full_first = first if first.is_month_start else first + pd.offsets.MonthBegin()
+        full_last = last if last.is_month_end else last - pd.offsets.MonthEnd()
+        if full_first > full_last:
+            raise ValueError("The selected dates do not contain a full month.")
+        if (full_first, full_last) != (first, last):
+            note = "Incomplete months left out"
+        first, last = full_first, full_last
+    elif x == "year":
+        partial = {first.year} if not first.is_year_start else set()
+        partial |= {last.year} if not last.is_year_end else set()
+        if partial:
+            note = f"Incomplete: {', '.join(map(str, sorted(partial)))}"
+    return str(first.date()), str(last.date()), note
+
+
+def make_chart(
+    chart_type: str,
+    metric: str,
+    x: str,
+    series: str | None = None,
+    item_id: str | None = None,
+    dept_id: str | None = None,
+    cat_id: str | None = None,
+    store_id: str | None = None,
+    state_id: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    limit: int = 20,
+) -> dict:
+    """Return the data and labels for a chart. Drawing it is up to the UI."""
+    if chart_type not in CHART_X:
+        raise ValueError(f"chart_type must be one of {list(CHART_X)}.")
+    if metric not in METRICS:
+        raise ValueError(f"metric must be one of {METRICS}.")
+    _check_options([x], CHART_X[chart_type], limit)
+    if series:
+        _check_options([series], [c for c in ID_COLUMNS if c != x], limit)
+
+    group_by = [x, series] if series else [x]
+    first, last, note = _chart_dates(x, start_date, end_date)
+    filters = _filters(item_id, dept_id, cat_id, store_id, state_id)
+    summary, data = _total_sales(group_by, filters, first, last)
+
+    if series and data[series].nunique() > MAX_SERIES:
+        raise ValueError(
+            f"{data[series].nunique()} values of {series} is too many colors to tell apart. "
+            f"Filter to {MAX_SERIES} or fewer, or use a bar chart with x={series}."
+        )
+    if chart_type == "line" and data[x].nunique() < 2:
+        raise ValueError(f"A line chart needs at least two full {x}s.")
+    if x in ID_COLUMNS:
+        # Largest first, ranked by the total across all series.
+        ranked = data.groupby(x, observed=True)[metric].sum().sort_values(ascending=False)
+        if len(ranked) > limit:
+            note = f"Top {limit} of {len(ranked)}"
+            ranked = ranked.head(limit)
+        data = data[data[x].isin(ranked.index)]
+        data = data.sort_values(x, key=lambda c: ranked.index.get_indexer(c), kind="stable")
+
+    names = [CHART_LABELS.get(column, column) for column in group_by]
+    return {
+        "chart_type": chart_type,
+        "title": f"{metric.capitalize()} by {' and '.join(names)}",
+        "metric": metric,
+        "x": x,
+        "series": series,
+        "start_date": summary["start_date"],
+        "end_date": summary["end_date"],
+        "filters": filters,
+        "note": note,
+        "data": data[[*group_by, metric]].to_dict("records"),
+    }
 
 
 _FILTER_PROPERTIES = {
@@ -345,17 +442,65 @@ TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "make_chart",
+            "description": (
+                "Show the user a chart below your answer. Use line for trends over months or "
+                "years, and bar to compare products, stores, states or years. The chart gets its "
+                "own data, and you do not see the values: call get_sales for any number you "
+                "quote. note says if anything was left out or is incomplete."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "chart_type": {"type": "string", "enum": list(CHART_X)},
+                    "metric": {"type": "string", "enum": METRICS},
+                    "x": {
+                        "type": "string",
+                        "enum": GROUP_COLUMNS,
+                        "description": (
+                            f"What to plot against. line: {', '.join(CHART_X['line'])}. "
+                            f"bar: {', '.join(CHART_X['bar'])}."
+                        ),
+                    },
+                    "series": {
+                        "type": "string",
+                        "enum": ID_COLUMNS,
+                        "description": (
+                            f"Optional: one color per value of this column, up to {MAX_SERIES}."
+                        ),
+                    },
+                    **_FILTER_PROPERTIES,
+                    "limit": {
+                        **_LIMIT_PROPERTY,
+                        "description": "Bar charts: most products or stores to show. Default 20.",
+                    },
+                },
+                "required": ["chart_type", "metric", "x"],
+            },
+        },
+    },
 ]
 
-_FUNCTIONS = {"get_sales": get_sales, "get_sales_stats": get_sales_stats}
+_FUNCTIONS = {"get_sales": get_sales, "get_sales_stats": get_sales_stats, "make_chart": make_chart}
 
 
-def run_tool(name: str, arguments: str) -> str:
+class ToolResult(NamedTuple):
+    content: str  # JSON for the model
+    chart: dict | None = None  # for the UI
+
+
+def run_tool(name: str, arguments: str) -> ToolResult:
     """Run a tool call from the model. Bad input comes back as an error it can correct."""
     try:
         if name not in _FUNCTIONS:
             raise ValueError(f"Unknown tool {name!r}.")
         result = _FUNCTIONS[name](**json.loads(arguments or "{}"))
     except (TypeError, ValueError) as error:
-        result = {"error": str(error)}
-    return json.dumps(result)
+        return ToolResult(json.dumps({"error": str(error)}))
+    if name == "make_chart":
+        shown = {k: v for k, v in result.items() if k != "data"}
+        return ToolResult(json.dumps({"status": "shown to the user", **shown}), chart=result)
+    return ToolResult(json.dumps(result))

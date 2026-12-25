@@ -35,6 +35,10 @@ def small_data(tmp_path, monkeypatch):
     monkeypatch.setattr(tools, "DATA_DIR", tmp_path)
 
 
+def call(name, arguments):
+    return json.loads(tools.run_tool(name, arguments).content)
+
+
 def test_totals_use_each_weeks_price():
     result = tools.get_sales()
     assert result["total_units"] == 15
@@ -77,16 +81,16 @@ def test_limit_keeps_top_groups_and_full_totals():
     ],
 )
 def test_bad_input_is_returned_as_an_error(arguments):
-    assert "error" in json.loads(tools.run_tool("get_sales", json.dumps(arguments)))
+    assert "error" in call("get_sales", json.dumps(arguments))
 
 
 def test_unknown_tool_and_bad_json_are_returned_as_errors():
-    assert "error" in json.loads(tools.run_tool("nope", "{}"))
-    assert "error" in json.loads(tools.run_tool("get_sales", "{"))
+    assert "error" in call("nope", "{}")
+    assert "error" in call("get_sales", "{")
 
 
 def test_result_is_json_serialisable():
-    result = json.loads(tools.run_tool("get_sales", '{"group_by": ["store_id", "month"]}'))
+    result = call("get_sales", '{"group_by": ["store_id", "month"]}')
     assert result["group_count"] == 4
 
 
@@ -115,10 +119,8 @@ def test_stats_group_sort_and_filter():
     assert filtered["overall"]["mean"] == 3.67
 
 
-@pytest.fixture
-def one_unit_a_day(tmp_path):
-    """One product selling one unit a day from Saturday 2016-01-30 to Wednesday 2016-03-02."""
-    dates = pd.date_range("2016-01-30", "2016-03-02")
+def write_one_unit_a_day(tmp_path, start, end):
+    dates = pd.date_range(start, end)
     days = [f"d_{i + 1}" for i in range(len(dates))]
     calendar = pd.DataFrame({"date": dates, "wm_yr_wk": 1, "d": days})
     calendar.to_csv(tmp_path / "calendar.csv", index=False)
@@ -126,6 +128,12 @@ def one_unit_a_day(tmp_path):
     header = f"item_id,dept_id,cat_id,store_id,state_id,{','.join(days)}"
     row = f"{ids},{','.join('1' for _ in days)}"
     (tmp_path / "sales_train_evaluation.csv").write_text(f"{header}\n{row}\n")
+
+
+@pytest.fixture
+def one_unit_a_day(tmp_path):
+    """One product selling one unit a day from a Saturday to a Wednesday."""
+    write_one_unit_a_day(tmp_path, "2016-01-30", "2016-03-02")
 
 
 def test_stats_leave_out_incomplete_weeks(one_unit_a_day):
@@ -156,9 +164,65 @@ def test_stats_leave_out_incomplete_months(one_unit_a_day):
     ],
 )
 def test_bad_stats_input_is_returned_as_an_error(arguments):
-    assert "error" in json.loads(tools.run_tool("get_sales_stats", json.dumps(arguments)))
+    assert "error" in call("get_sales_stats", json.dumps(arguments))
 
 
 def test_stats_result_is_json_serialisable():
     arguments = '{"metric": "revenue", "period": "day", "group_by": ["cat_id", "store_id"]}'
-    assert json.loads(tools.run_tool("get_sales_stats", arguments))["group_count"] == 3
+    assert call("get_sales_stats", arguments)["group_count"] == 3
+
+
+def test_bar_chart_ranks_by_total_and_limits():
+    chart = tools.make_chart("bar", "units", "cat_id", series="state_id")
+    assert chart["title"] == "Units by category and state"
+    assert chart["data"] == [
+        {"cat_id": "FOODS", "state_id": "CA", "units": 6},
+        {"cat_id": "FOODS", "state_id": "TX", "units": 4},
+        {"cat_id": "HOBBIES", "state_id": "CA", "units": 5},
+    ]
+    top = tools.make_chart("bar", "revenue", "cat_id", limit=1)
+    assert top["data"] == [{"cat_id": "HOBBIES", "revenue": 50.0}]
+    assert top["note"] == "Top 1 of 2"
+
+
+def test_year_chart_keeps_and_notes_incomplete_years():
+    chart = tools.make_chart("line", "units", "year")
+    assert chart["data"] == [{"year": 2015, "units": 7}, {"year": 2016, "units": 8}]
+    assert chart["note"] == "Incomplete: 2015, 2016"
+
+
+def test_month_chart_leaves_out_incomplete_months(tmp_path):
+    write_one_unit_a_day(tmp_path, "2016-01-30", "2016-04-02")
+    chart = tools.make_chart("line", "units", "month")
+    assert chart["data"] == [{"month": "2016-02", "units": 29}, {"month": "2016-03", "units": 31}]
+    assert (chart["start_date"], chart["end_date"]) == ("2016-02-01", "2016-03-31")
+    assert chart["note"] == "Incomplete months left out"
+
+
+def test_chart_goes_to_the_ui_and_the_model_does_not_see_its_data():
+    arguments = '{"chart_type": "bar", "metric": "units", "x": "store_id"}'
+    result = tools.run_tool("make_chart", arguments)
+    assert result.chart["data"]
+    assert "data" not in json.loads(result.content)
+    assert tools.run_tool("get_sales", "{}").chart is None
+
+
+def test_too_many_series_is_an_error(monkeypatch):
+    monkeypatch.setattr(tools, "MAX_SERIES", 1)
+    with pytest.raises(ValueError, match="too many colors"):
+        tools.make_chart("line", "units", "year", series="store_id")
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"chart_type": "pie", "metric": "units", "x": "year"},
+        {"chart_type": "bar", "metric": "profit", "x": "year"},
+        {"chart_type": "line", "metric": "units", "x": "store_id"},
+        {"chart_type": "bar", "metric": "units", "x": "store_id", "series": "store_id"},
+        {"chart_type": "line", "metric": "units", "x": "year", "end_date": "2015-12-31"},
+        {"chart_type": "line", "metric": "units", "x": "month"},
+    ],
+)
+def test_bad_chart_input_is_returned_as_an_error(arguments):
+    assert "error" in call("make_chart", json.dumps(arguments))
