@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sales-analyst-agent"
+version = "0.1.0"
+description = "LLM agent that answers sales questions over the M5 dataset"
+requires-python = ">=3.11"
+dependencies = [
+    "openai",
+    "pandas",
+    "python-dotenv",
+    "pyyaml",
+    "streamlit",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[tool.setuptools]
+packages = ["agent"]
+
+[tool.ruff]
+line-length = 100
