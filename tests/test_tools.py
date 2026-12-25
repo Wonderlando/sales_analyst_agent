@@ -1,5 +1,6 @@
 import json
 
+import pandas as pd
 import pytest
 
 from agent import tools
@@ -87,3 +88,77 @@ def test_unknown_tool_and_bad_json_are_returned_as_errors():
 def test_result_is_json_serialisable():
     result = json.loads(tools.run_tool("get_sales", '{"group_by": ["store_id", "month"]}'))
     assert result["group_count"] == 4
+
+
+def test_stats_summarize_period_totals():
+    # Units per day are 1, 6 and 8 across all products.
+    assert tools.get_sales_stats("units", "day")["overall"] == {
+        "mean": 5.0,
+        "median": 6.0,
+        "std": 3.61,
+        "min": 1.0,
+        "min_period": "2015-12-30",
+        "max": 8.0,
+        "max_period": "2016-01-01",
+    }
+    # Revenue per day is 2, 14 and 59.
+    assert tools.get_sales_stats("revenue", "day")["overall"]["mean"] == 25.0
+
+
+def test_stats_group_sort_and_filter():
+    result = tools.get_sales_stats("units", "day", group_by=["store_id"], sort_by="max", limit=1)
+    assert result["group_count"] == 2
+    [top] = result["groups"]
+    # CA_1 sells 1, 2 and 8 units.
+    assert (top["store_id"], top["mean"], top["median"], top["max"]) == ("CA_1", 3.67, 2.0, 8.0)
+    filtered = tools.get_sales_stats("units", "day", store_id="CA_1")
+    assert filtered["overall"]["mean"] == 3.67
+
+
+@pytest.fixture
+def one_unit_a_day(tmp_path):
+    """One product selling one unit a day from Saturday 2016-01-30 to Wednesday 2016-03-02."""
+    dates = pd.date_range("2016-01-30", "2016-03-02")
+    days = [f"d_{i + 1}" for i in range(len(dates))]
+    calendar = pd.DataFrame({"date": dates, "wm_yr_wk": 1, "d": days})
+    calendar.to_csv(tmp_path / "calendar.csv", index=False)
+    ids = "FOODS_1_001,FOODS_1,FOODS,CA_1,CA"
+    header = f"item_id,dept_id,cat_id,store_id,state_id,{','.join(days)}"
+    row = f"{ids},{','.join('1' for _ in days)}"
+    (tmp_path / "sales_train_evaluation.csv").write_text(f"{header}\n{row}\n")
+
+
+def test_stats_leave_out_incomplete_weeks(one_unit_a_day):
+    result = tools.get_sales_stats("units", "week")
+    assert result["period_count"] == 4
+    assert (result["overall"]["min"], result["overall"]["max"]) == (7.0, 7.0)
+    assert result["excluded_incomplete_periods"] == ["2016-02-27"]
+    assert (result["start_date"], result["end_date"]) == ("2016-01-30", "2016-02-26")
+
+
+def test_stats_leave_out_incomplete_months(one_unit_a_day):
+    result = tools.get_sales_stats("units", "month")
+    assert result["period_count"] == 1
+    assert result["overall"]["mean"] == 29.0
+    assert result["overall"]["std"] is None
+    assert result["excluded_incomplete_periods"] == ["2016-01", "2016-03"]
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {},
+        {"metric": "profit", "period": "day"},
+        {"metric": "units", "period": "year"},
+        {"metric": "units", "period": "month"},
+        {"metric": "units", "period": "day", "group_by": ["month"]},
+        {"metric": "units", "period": "day", "sort_by": "units"},
+    ],
+)
+def test_bad_stats_input_is_returned_as_an_error(arguments):
+    assert "error" in json.loads(tools.run_tool("get_sales_stats", json.dumps(arguments)))
+
+
+def test_stats_result_is_json_serialisable():
+    arguments = '{"metric": "revenue", "period": "day", "group_by": ["cat_id", "store_id"]}'
+    assert json.loads(tools.run_tool("get_sales_stats", arguments))["group_count"] == 3
