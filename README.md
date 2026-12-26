@@ -2,7 +2,9 @@
 
 Ask questions about retail sales in plain English and get exact answers about the data with charts.
 
-![The agent charts monthly revenue by state, then answers a follow-up about Texas](docs/demo.gif)
+<p align="center">
+  <img src="docs/demo.gif" width="512" alt="The agent charts monthly revenue by state, then answers a follow-up about Texas">
+</p>
 
 *Sped up, mostly while the model is thinking.*
 
