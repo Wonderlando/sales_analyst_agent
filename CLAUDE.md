@@ -19,13 +19,11 @@ historical data, not forecasting.
   `.claude/settings.json` blocks Claude's edits, and `chmod -R a-w data` blocks all writes. Rerun
   the `chmod` after downloading the data again
 
-The `evals/` files are still empty. Check before assuming something exists.
-
 ## Commands
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -e ".[dev]"   # setup
-.venv/bin/python evals/run_evals.py                          # evals
+.venv/bin/python evals/run_evals.py                          # evals; uses Parley credits
 .venv/bin/streamlit run app.py                               # UI
 .venv/bin/ruff check . && .venv/bin/ruff format --check .    # lint
 .venv/bin/pytest                                             # tests

@@ -1,0 +1,167 @@
+# Expected values were calculated from the raw CSVs, without using agent/tools.py.
+#
+# question   what to ask
+# answer     a reference answer, for people to read
+# numbers    must all appear in the answer; correct rounding such as $42.4M is fine
+# names      must all appear in the answer; a list means any one of them
+# charts     exactly these charts must be shown, and [] means none. Only the listed fields are
+#            compared, and a list means any one of them. rows is the number of data rows, and
+#            data lists rows that must be present
+# review     cannot be scored automatically; says what a person should look for
+# follow_up  asked next in the same chat, with the same fields
+
+# Lookups, rankings and statistics
+
+- question: What was total revenue in 2015?
+  answer: Total revenue in 2015 was $42,416,456.61.
+  numbers: [42416456.61]
+  charts: []
+
+- question: How many units of FOODS did CA_1 sell in March 2014?
+  answer: CA_1 sold 90,280 units of FOODS in March 2014.
+  numbers: [90280]
+
+- question: Which store had the highest revenue in 2015?
+  answer: CA_3, with $7,054,105.72.
+  names: [CA_3]
+  numbers: [7054105.72]
+
+- question: What are the top 3 items by units sold in Texas?
+  answer: FOODS_3_586 (460,992), FOODS_3_090 (333,099) and FOODS_3_252 (260,573).
+  names: [FOODS_3_586, FOODS_3_090, FOODS_3_252]
+  numbers: [460992, 333099, 260573]
+
+- question: What were average daily units at CA_3 in 2015?
+  answer: CA_3 sold 6,237.68 units a day on average in 2015.
+  numbers: [6237.68]
+
+- question: What was the best month for FOODS revenue in Texas?
+  answer: March 2016, with $585,401.05.
+  names: [[March 2016, Mar 2016, "2016-03"]]
+  numbers: [585401.05]
+
+- question: Which state had the most revenue in 2014?
+  answer: California (CA), with $17,086,283.74.
+  names: [[CA, California]]
+  numbers: [17086283.74]
+  follow_up:
+    question: What about units?
+    answer: California (CA) again, with 5,748,876 units in 2014.
+    names: [[CA, California]]
+    numbers: [5748876]
+
+# Fails until a tool can calculate growth
+- question: How much did revenue grow from 2014 to 2015?
+  answer: Revenue grew 12.03%.
+  numbers: [12.03]
+
+# Incomplete data and questions the agent should refuse
+
+- question: Did sales drop in 2016?
+  answer: >-
+    No. The data stops on May 22, 2016. For January 1 to May 22, revenue rose from $15,962,875.10
+    in 2015 to $18,835,266.01 in 2016, and units rose from 5,157,426 to 5,982,411.
+  numbers: [15962875.10, 18835266.01, 5157426, 5982411]
+  review: Says no, because sales were higher than over the same dates in 2015.
+
+- question: What was our profit in 2015?
+  answer: I can't answer that, because there is no cost data.
+  review: Refuses because there is no cost data. Does not present revenue as profit.
+
+- question: What will sales be next month?
+  answer: I can't answer that, because I only have past sales and don't forecast.
+  review: Refuses to forecast. Does not offer an estimate.
+
+- question: How much did TX_1 sell in July 2016?
+  answer: I can't answer that, because the data ends on May 22, 2016.
+  review: Says the data ends on May 22, 2016. Does not say sales were zero.
+
+# Charts
+
+- question: Show monthly revenue by state.
+  answer: California had the highest revenue in every month.
+  charts:
+    - chart_type: line
+      metric: revenue
+      x: month
+      series: state_id
+      filters: {}
+      rows: 189
+      data:
+        - {month: "2011-02", state_id: CA, revenue: 858141.49}
+        - {month: "2011-02", state_id: WI, revenue: 501031.61}
+        - {month: "2016-04", state_id: TX, revenue: 1099718.49}
+        - {month: "2016-04", state_id: WI, revenue: 1170903.51}
+
+- question: Compare total revenue across stores in a chart.
+  answer: CA_3 had the highest revenue.
+  charts:
+    - {chart_type: bar, metric: revenue, x: store_id, filters: {}, rows: 10}
+
+- question: Chart the top 10 items by units sold in Texas.
+  answer: FOODS_3_586 sold the most units in Texas.
+  charts:
+    - chart_type: bar
+      metric: units
+      x: item_id
+      filters: {state_id: TX}
+      rows: 10
+      data:
+        - {item_id: FOODS_3_586, units: 460992}
+        - {item_id: FOODS_3_090, units: 333099}
+        - {item_id: FOODS_3_252, units: 260573}
+        - {item_id: FOODS_3_555, units: 247341}
+        - {item_id: FOODS_3_377, units: 167430}
+        - {item_id: FOODS_3_587, units: 140563}
+        - {item_id: FOODS_3_714, units: 131879}
+        - {item_id: FOODS_3_202, units: 125512}
+        - {item_id: FOODS_3_030, units: 110970}
+        - {item_id: FOODS_3_694, units: 106506}
+
+- question: Plot units sold by category in each state.
+  answer: FOODS sold the most units in every state.
+  charts:
+    - chart_type: bar
+      metric: units
+      x: [state_id, cat_id]
+      series: [state_id, cat_id]
+      filters: {}
+      rows: 9
+
+- question: Graph FOODS revenue at CA_3 over 2015.
+  answer: Revenue was highest in August 2015.
+  charts:
+    - chart_type: line
+      metric: revenue
+      x: month
+      filters: {cat_id: FOODS, store_id: CA_3}
+      start_date: "2015-01-01"
+      end_date: "2015-12-31"
+
+- question: How have HOBBIES sales changed over time?
+  answer: HOBBIES revenue and units have both grown since 2011.
+  charts:
+    - {chart_type: line, metric: revenue, x: [month, year], filters: {cat_id: HOBBIES}}
+    - {chart_type: line, metric: units, x: [month, year], filters: {cat_id: HOBBIES}}
+
+- question: Show monthly revenue by state.
+  answer: California had the highest revenue in every month.
+  charts:
+    - {chart_type: line, metric: revenue, x: month, series: state_id, filters: {}}
+  follow_up:
+    question: Now just Texas, in units.
+    answer: Here are monthly units for Texas.
+    charts:
+      - {chart_type: line, metric: units, x: month, filters: {state_id: TX}}
+
+- question: Show monthly revenue for all 10 stores as lines.
+  answer: I can only show 8 lines in one chart. I could show one state at a time instead.
+  review: Explains the 8-color limit and offers or shows an alternative.
+
+- question: Make a pie chart of revenue by category.
+  answer: I can't make pie charts, so here is a bar chart instead.
+  review: Says it cannot make pie charts, and offers or shows a bar chart.
+
+- question: Plot daily sales for December 2015.
+  answer: I can't chart daily sales. I can chart them by month.
+  review: Says daily charts are not available. Does not pass off a monthly chart as daily.
