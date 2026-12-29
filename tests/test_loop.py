@@ -26,7 +26,7 @@ def answer(text):
 
 def tool_calls(*ids):
     calls = [
-        {"id": i, "type": "function", "function": {"name": "get_sales", "arguments": "{}"}}
+        {"id": i, "type": "function", "function": {"name": "some_tool", "arguments": "{}"}}
         for i in ids
     ]
     return ChatCompletionMessage(role="assistant", content=None, tool_calls=calls)
@@ -56,7 +56,7 @@ def test_sends_every_tool_result_back():
     assistant, *results = client.requests[1][2:]
     assert [c["id"] for c in assistant["tool_calls"]] == ["a", "b"]
     assert results == [
-        {"role": "tool", "tool_call_id": i, "content": "get_sales result"} for i in ("a", "b")
+        {"role": "tool", "tool_call_id": i, "content": "some_tool result"} for i in ("a", "b")
     ]
 
 

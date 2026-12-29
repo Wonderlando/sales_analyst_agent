@@ -3,13 +3,12 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "sales-analyst-agent"
+name = "agent-template"
 version = "0.1.0"
-description = "LLM agent that answers sales questions over the M5 dataset"
+description = "Template for an LLM agent with tools, evals and a chat UI"
 requires-python = ">=3.11"
 dependencies = [
     "openai",
-    "pandas",
     "python-dotenv",
     "pyyaml",
     "streamlit",

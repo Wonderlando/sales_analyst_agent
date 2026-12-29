@@ -21,7 +21,7 @@ def _make_client() -> OpenAI:
 def run_agent(
     question: str, history: list[dict] | None = None, client: OpenAI | None = None
 ) -> str:
-    """Answer a sales question, calling tools as needed.
+    """Answer a question, calling tools as needed.
 
     history holds the earlier questions and answers as user and assistant messages.
     """

@@ -26,26 +26,26 @@ def ask(app, question):
 
 def test_follow_up_includes_and_shows_the_earlier_exchange(calls):
     app = AppTest.from_file(APP).run()
-    ask(app, "CA")
-    ask(app, "TX")
+    ask(app, "q1")
+    ask(app, "q2")
     assert calls == [
-        ("CA", []),
+        ("q1", []),
         (
-            "TX",
+            "q2",
             [
-                {"role": "user", "content": "CA"},
-                {"role": "assistant", "content": "CA: $5 vs $6"},
+                {"role": "user", "content": "q1"},
+                {"role": "assistant", "content": "q1: $5 vs $6"},
             ],
         ),
     ]
     shown = [m.value for m in app.markdown]
-    assert shown == ["CA", r"CA: \$5 vs \$6", "TX", r"TX: \$5 vs \$6"]
+    assert shown == ["q1", r"q1: \$5 vs \$6", "q2", r"q2: \$5 vs \$6"]
 
 
 def test_new_chat_clears_the_history(calls):
     app = AppTest.from_file(APP).run()
-    ask(app, "CA")
+    ask(app, "q1")
     app.button[0].click().run()
     assert not app.markdown
-    ask(app, "TX")
-    assert calls[-1] == ("TX", [])
+    ask(app, "q2")
+    assert calls[-1] == ("q2", [])

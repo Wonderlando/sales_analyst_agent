@@ -222,5 +222,5 @@ __marimo__/
 # Streamlit
 .streamlit/secrets.toml
 
-# M5 data: too large for GitHub (100 MB limit), download from Kaggle
+# Raw data: often too large for GitHub (100 MB limit)
 data/*.csv
