@@ -18,7 +18,8 @@ scored evals.
    `evals/run_evals.py`. The evals workflow fails until there are questions
 7. `.env`: add `PARLEY_API_KEY=<your key>`. On GitHub, add it as a repository secret for the evals
    workflow, plus a step in `evals.yml` that fetches any data the tools need
-8. This file: rewrite the introduction, add a Data section (sources, columns, pitfalls) and delete
+8. `README.md`: rewrite it for your agent
+9. This file: rewrite the introduction, add a Data section (sources, columns, pitfalls) and delete
    this checklist
 
 ## Layout
