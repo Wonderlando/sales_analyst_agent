@@ -1,0 +1,19 @@
+# TEMPLATE: add your questions below. Work out expected values without using agent/tools.py, so a
+# bug in a tool cannot hide itself. Each question needs at least one
+# field from CHECKS in run_evals.py, such as numbers or names.
+#
+# question   what to ask
+# answer     a reference answer, for people to read
+# numbers    must all appear in the answer; correct rounding such as 42.4M is fine
+# names      must all appear in the answer; a list means any one of them
+# follow_up  asked next in the same chat, with the same fields
+#
+# - question: Which state had the highest revenue in 2014?
+#   answer: California, with $17,086,283.74.
+#   names: [[CA, California]]
+#   numbers: [17086283.74]
+#   follow_up:
+#     question: What about units?
+#     answer: California again, with 5,748,876 units.
+#     names: [[CA, California]]
+#     numbers: [5748876]

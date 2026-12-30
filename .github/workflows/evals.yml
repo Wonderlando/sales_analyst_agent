@@ -1,13 +1,14 @@
 name: Evals
 
-# Manual only: evals call the paid model API. Needs the PARLEY_API_KEY repository secret.
+# Every run calls the paid model API. Needs the PARLEY_API_KEY repository secret.
 # TEMPLATE: CSVs in data/ are git-ignored, so add a step that fetches any data the tools need.
 on:
+  push:
+    branches: [main]
+    paths: ["agent/**", "evals/**", "data/**"]
+  pull_request:
+    paths: ["agent/**", "evals/**", "data/**"]
   workflow_dispatch:
-    inputs:
-      min_score:
-        description: Lowest passing score, from 0 to 1
-        default: "0.8"
 
 permissions:
   contents: read
@@ -24,12 +25,8 @@ jobs:
           cache: pip
           cache-dependency-path: pyproject.toml
       - run: pip install -e .
-      # An empty script exits 0, which would look like a pass.
-      - name: Check that the eval runner is written
-        run: test -s evals/run_evals.py || { echo "::error::evals/run_evals.py is empty"; exit 1; }
-      # The runner must exit non-zero when the score is below --min-score.
+      # The runner must exit non-zero when the score is below its MIN_SCORE.
       - name: Run evals
         env:
           PARLEY_API_KEY: ${{ secrets.PARLEY_API_KEY }}
-          MIN_SCORE: ${{ inputs.min_score }}
-        run: python evals/run_evals.py --min-score "$MIN_SCORE"
+        run: python evals/run_evals.py

@@ -35,6 +35,6 @@ def run_tool(name: str, arguments: str) -> str:
         if name not in _FUNCTIONS:
             raise ValueError(f"Unknown tool {name!r}.")
         result = _FUNCTIONS[name](**json.loads(arguments or "{}"))
-    except (TypeError, ValueError) as error:
-        result = {"error": str(error)}
+    except (LookupError, TypeError, ValueError) as error:
+        result = {"error": f"{type(error).__name__}: {error}"}
     return json.dumps(result)

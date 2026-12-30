@@ -28,3 +28,9 @@ def test_unknown_tool_and_bad_json_are_returned_as_errors():
 
 def test_every_described_tool_can_be_run():
     assert {tool["function"]["name"] for tool in tools.TOOLS} == set(tools._FUNCTIONS)
+
+
+def test_failed_lookup_is_returned_as_an_error(monkeypatch):
+    monkeypatch.setitem(tools._FUNCTIONS, "add", lambda key: {"known": 1}[key])
+    error = json.loads(tools.run_tool("add", '{"key": "missing"}'))["error"]
+    assert error == "KeyError: 'missing'"
